@@ -166,9 +166,9 @@ const velocityLayer = new L.velocityLayer({
 });
 
 const Positron = L.tileLayer(
-    'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     {
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
+        attribution: '&copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
     }
 );
 
