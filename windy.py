@@ -4,6 +4,8 @@ import numpy as np
 import requests
 import uritemplate
 
+import windy_steps
+
 from scipy.interpolate import griddata
 from scipy.ndimage import gaussian_filter
 
@@ -290,5 +292,12 @@ if __name__ == "__main__":
     print("Saving...")
     w.save()
     w.save_msl()
+    del w
+
+    # The playback page (html/history.html): past hours, now and the forecast
+    try:
+        windy_steps.update_history()
+    except Exception as e:
+        _LOGGER.error("History not updated: %s", e)
 
     print("\nDone.")

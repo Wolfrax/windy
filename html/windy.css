@@ -34,6 +34,21 @@ a {
     font-weight: 800;
 }
 
+#history-link {
+    margin-left: auto;
+    color: white;
+    font-size: 15px;
+    text-decoration: none;
+    border: 1px solid #555;
+    border-radius: 6px;
+    padding: 6px 12px;
+    white-space: nowrap;
+}
+
+#history-link:hover {
+    background: #333;
+}
+
 #timestamp-panel {
     background: rgba(255,255,255,0.92);
     color: #111;

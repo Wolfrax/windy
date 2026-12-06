@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<title>Windy — past and forecast</title>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="shortcut icon" href="https://www.viltstigen.se/favicon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<style>
+html, body { margin: 0; height: 100%; background: #202020; font-family: Arial, Helvetica, sans-serif; }
+#page { height: 100vh; display: flex; flex-direction: column; }
+#topbar { height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px; box-sizing: border-box;
+          background: #111; color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.45); z-index: 10; }
+#app-title { font-size: 26px; font-weight: 800; }
+#app-title span { font-size: 15px; font-weight: 400; color: #bbb; margin-left: 6px; }
+#clock { background: rgba(255,255,255,0.92); color: #111; font-size: 22px; font-weight: 800; padding: 6px 14px;
+         border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); font-variant-numeric: tabular-nums; }
+#clock small { font-size: 13px; font-weight: 400; color: #555; margin-left: 6px; }
+#clock .rel { display: inline-block; font-size: 12px; font-weight: 700; margin-left: 8px; padding: 2px 7px; border-radius: 4px;
+              background: #e5e7eb; color: #333; vertical-align: middle; }
+#clock .rel.fc { background: #3388ff; color: #fff; }
+#nav-link { margin-left: auto; color: #fff; font-size: 14px; text-decoration: none; border: 1px solid #555;
+            border-radius: 5px; padding: 5px 10px; }
+#nav-link:hover { background: #333; }
+#data-tag { font-size: 12px; color: #bbb; border: 1px dashed #555; border-radius: 5px; padding: 3px 8px; }
+#content { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px; box-sizing: border-box; }
+#map-col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; border-radius: 10px;
+           overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,0.5); }
+#map-wrap { flex: 1; min-height: 0; position: relative; }
+#map { position: absolute; inset: 0; background: #333; }
+.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 450; }
+#legend { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12px; color: #333; border-top: 1px solid #ddd; }
+#legend-bar { flex: 1; height: 10px; border-radius: 5px; }
+#legend .note { color: #777; }
+#transport { display: flex; align-items: center; gap: 6px; padding: 6px 12px 0; border-top: 1px solid #ddd; }
+#transport button { font: 700 13px Arial, sans-serif; color: #111; background: #f2f2f2; border: 1px solid #bbb;
+                    border-radius: 6px; padding: 4px 10px; cursor: pointer; min-width: 36px; }
+#transport button:hover { border-color: #3388ff; color: #3388ff; }
+#transport button.play { background: #3388ff; border-color: #3388ff; color: #fff; min-width: 82px; }
+#transport .hint { margin-left: auto; font-size: 11px; color: #777; }
+#timeline { display: block; width: 100%; height: 92px; cursor: ew-resize; touch-action: none; }
+#side-panel { width: 290px; min-width: 290px; background: rgba(255,255,255,0.94); color: #111; border-radius: 10px;
+              padding: 14px 16px; box-sizing: border-box; box-shadow: 0 4px 18px rgba(0,0,0,0.45); overflow-y: auto; }
+#side-panel h3 { margin: 0 0 8px; font-size: 15px; }
+.section { margin-bottom: 18px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.stat { background: #f2f2f2; border-radius: 6px; padding: 6px 8px; }
+.stat .l { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: .5px; }
+.stat .v { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat .u { font-size: 11px; color: #666; font-weight: 400; }
+.ctl { margin-bottom: 9px; }
+.ctl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 2px; }
+.ctl label b { font-weight: 400; color: #3388ff; font-variant-numeric: tabular-nums; }
+.ctl input[type=range] { width: 100%; accent-color: #3388ff; }
+select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border: 1px solid #bbb; background: #fff; }
+.checks { display: flex; gap: 16px; font-size: 13px; margin: 4px 0 8px; }
+.checks input { accent-color: #3388ff; }
+.cycle { font-size: 12px; color: #555; background: #f2f2f2; border-radius: 6px; padding: 6px 8px; line-height: 1.5; }
+.placeholder { color: #777; font-size: 13px; line-height: 1.5; text-align: center; padding: 12px 6px;
+               border: 1.5px dashed #ccc; border-radius: 6px; }
+.pt-head { font-size: 13px; color: #555; margin-bottom: 4px; }
+.pt-val { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pt-val small { font-size: 13px; font-weight: 400; color: #555; }
+#pt-chart { display: block; width: 100%; height: 110px; margin-top: 4px; }
+.tip { position: absolute; z-index: 500; pointer-events: none; background: #fff; border: 1px solid #ccc; border-radius: 6px;
+       padding: 5px 9px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.25); white-space: nowrap; display: none; }
+@media (max-width: 900px) {
+  #page { height: auto; }
+  #content { flex-direction: column; }
+  #map-wrap { height: 110vw; flex: none; }
+  #side-panel { width: auto; min-width: 0; }
+  #data-tag, #transport .hint { display: none; }
+  #nav-link { margin-left: auto; }
+}
+</style>
+</head>
+<body>
+<div id="page">
+  <header id="topbar">
+    <div id="app-title">Windy<span>past and forecast</span></div>
+    <div id="clock">--:--</div>
+    <a id="nav-link" href="windy.html">Live map</a>
+    <div id="data-tag">Loading&hellip;</div>
+  </header>
+
+  <main id="content">
+    <section id="map-col">
+      <div id="map-wrap">
+        <div id="map"></div>
+        <canvas id="bg" class="overlay"></canvas>
+        <canvas id="particles" class="overlay"></canvas>
+        <div id="tip" class="tip"></div>
+      </div>
+      <div id="legend">
+        <span id="lg-lo"></span><div id="legend-bar"></div><span id="lg-hi"></span>
+        <span class="note" id="lg-note">same scale for all hours</span>
+      </div>
+      <div id="transport">
+        <button id="b-first" title="Oldest (Home)">&#9198;</button>
+        <button id="b-prev" title="Previous hour (&larr;)">&#9664;</button>
+        <button id="b-play" class="play" title="Play / pause (space)">&#9654; Play</button>
+        <button id="b-next" title="Next hour (&rarr;)">&#9654;</button>
+        <button id="b-last" title="Last forecast hour (End)">&#9197;</button>
+        <button id="b-now" title="Now (N)">Now</button>
+        <span class="hint">Drag in the chart to scrub &middot; shaded: forecast &middot; line: mean wind, dashed: strongest</span>
+      </div>
+      <svg id="timeline"></svg>
+    </section>
+
+    <aside id="side-panel">
+      <div class="section">
+        <h3>On the map now</h3>
+        <div class="stats">
+          <div class="stat"><div class="l">Mean wind</div><div class="v" id="s-mean">–</div><div class="u">m/s</div></div>
+          <div class="stat"><div class="l">Strongest</div><div class="v" id="s-max">–</div><div class="u">m/s</div></div>
+          <div class="stat"><div class="l">Lowest</div><div class="v" id="s-low">–</div><div class="u">hPa</div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>Background</h3>
+        <select id="c-bg">
+          <option value="speed">Wind speed</option>
+          <option value="pressure">Air pressure (isobands)</option>
+          <option value="none">None, particles in speed colours</option>
+        </select>
+      </div>
+
+      <div class="section">
+        <h3>Playback</h3>
+        <div class="ctl"><label>Stay on each hour <b id="v-hold"></b></label>
+          <input type="range" id="c-hold" min="0" max="5" step="0.1"></div>
+        <div class="ctl"><label>Transition to next hour <b id="v-trans"></b></label>
+          <input type="range" id="c-trans" min="0" max="5" step="0.1"></div>
+        <div class="ctl"><label>Extra stay on now <b id="v-end"></b></label>
+          <input type="range" id="c-end" min="0" max="10" step="0.5"></div>
+        <div class="ctl"><label>Transition curve</label>
+          <select id="c-ease">
+            <option value="cubic">Ease in and out (smooth start and stop)</option>
+            <option value="sine">Gentle ease (sine)</option>
+            <option value="linear">Linear (constant speed)</option>
+          </select></div>
+        <div class="checks"><label><input type="checkbox" id="c-loop"> Loop</label></div>
+        <div class="cycle" id="cycle"></div>
+      </div>
+
+      <div class="section">
+        <h3>Point</h3>
+        <div id="pt"><div class="placeholder">Hover the map to read the wind,<br>click to pin a point</div></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // Same colours as windy.js
+  const WIND_COLOR_SCALE = ['#00429d', '#4771b2', '#73a2c6', '#a5d5d8', '#ffffe0', '#fdae61', '#d7191c'];
+  const PRESSURE_BANDS = [
+    { max: 1000.6, color: '#2a78d6' }, { max: 1003.9, color: '#5b94dd' }, { max: 1010.3, color: '#87afe3' },
+    { max: 1016.3, color: '#f0efec' }, { max: 1022.6, color: '#f19a91' }, { max: 1025.9, color: '#eb746d' },
+    { max: Infinity, color: '#e34948' }
+  ];
+  const PAST = 'wind_past', FC = 'wind_fc';
+
+  // ── Data: per hour u, v (m/s) and msl (hPa), row 0 northernmost ─────────
+  let meta, N, nx, ny, NC, U = [], V = [], P = [], times, NOW;
+  let speedMax, speedRGB, pressRGB;
+
+  async function loadOne(base, optional) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const jr = await fetch(base + '.json', { cache: 'no-store' });
+      if (!jr.ok && optional) return null;
+      const m = await jr.json();
+      const buf = await (await fetch(base + '.bin', { cache: 'no-store' })).arrayBuffer();
+      // The collector writes the binary first: a size mismatch means we read during an update, try again
+      if (buf.byteLength === m.times.length * 3 * m.nx * m.ny * 2) return [m, buf];
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    throw new Error(base + '.bin does not match ' + base + '.json');
+  }
+
+  // The past hours, the newest of them is 'now', then the forecast hours after now (if there is a forecast with
+  // the same grid). Both are put into one sequence of hours
+  async function load() {
+    const past = await loadOne(PAST, false), fc = await loadOne(FC, true);
+    const m = Object.assign({}, past[0]);
+    NOW = m.times.length - 1;
+    const parts = [new Int16Array(past[1])];
+    const same = fc && ['lo1', 'la1', 'dx', 'dy', 'nx', 'ny'].every(k => Math.abs(fc[0][k] - m[k]) < 1e-9);
+    if (same) {
+      const keep = fc[0].times.map((t, i) => [t, i]).filter(([t]) => t > m.times[NOW]);
+      const raw = new Int16Array(fc[1]), F = 3 * m.nx * m.ny;
+      keep.forEach(([t, i]) => parts.push(raw.subarray(i * F, (i + 1) * F)));
+      m.times = m.times.concat(keep.map(([t]) => t));
+    }
+    const all = new Int16Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0; parts.forEach(p => { all.set(p, o); o += p.length; });
+    return [m, all.buffer];
+  }
+
+  function prepare(m, buf) {
+    meta = m; N = m.times.length; nx = m.nx; ny = m.ny; NC = nx * ny;
+    const raw = new Int16Array(buf);
+    for (let k = 0; k < N; k++) {
+      const o = k * 3 * NC;
+      U.push(Float32Array.from(raw.subarray(o, o + NC), x => x / m.scale.u));
+      V.push(Float32Array.from(raw.subarray(o + NC, o + 2 * NC), x => x / m.scale.v));
+      P.push(Float32Array.from(raw.subarray(o + 2 * NC, o + 3 * NC), x => x / m.scale.msl));
+    }
+    times = m.times.map(t => new Date(t + 'Z'));
+
+    // One speed scale for all hours, the 99.5th percentile so a few gusty cells do not wash out the rest
+    const all = [];
+    for (let k = 0; k < N; k++) for (let i = 0; i < NC; i += 7) all.push(Math.hypot(U[k][i], V[k][i]));
+    all.sort((a, b) => a - b);
+    speedMax = Math.ceil(all[Math.floor(all.length * 0.995)]);
+    const sc = d3.scaleLinear().domain(WIND_COLOR_SCALE.map((c, i) => i / (WIND_COLOR_SCALE.length - 1) * speedMax))
+        .range(WIND_COLOR_SCALE).interpolate(d3.interpolateRgb).clamp(true);
+    speedRGB = d3.range(256).map(i => { const c = d3.rgb(sc(i / 255 * speedMax)); return [c.r, c.g, c.b]; });
+    pressRGB = PRESSURE_BANDS.map(b => { const c = d3.rgb(b.color); return [c.r, c.g, c.b]; });
+  }
+
+  function speedIdx(s) { return Math.max(0, Math.min(255, Math.round(s / speedMax * 255))); }
+  function bandIdx(h) { for (let i = 0; i < PRESSURE_BANDS.length; i++) if (h <= PRESSURE_BANDS[i].max) return i; return PRESSURE_BANDS.length - 1; }
+
+  // ── Current state: between hour a and hour b, fraction t ─────────────────
+  // The u and v components are blended, not speed and direction: a vector field changes smoothly that way
+  let cur = { a: 0, b: 0, t: 0 }, fieldVersion = 0;
+  function pos() { return cur.b === cur.a ? cur.a : cur.b < cur.a ? cur.a + cur.t : cur.a + (cur.b - cur.a) * cur.t; }
+
+  // Bilinear sample of the blended field, null outside the grid
+  function sample(lon, lat, out) {
+    const gx = (lon - meta.lo1) / meta.dx, gy = (meta.la1 - lat) / meta.dy;
+    if (!(gx >= 0 && gy >= 0 && gx <= nx - 1 && gy <= ny - 1)) return null;
+    const x0 = Math.min(nx - 2, gx | 0), y0 = Math.min(ny - 2, gy | 0), fx = gx - x0, fy = gy - y0;
+    const i00 = y0 * nx + x0, i01 = i00 + 1, i10 = i00 + nx, i11 = i10 + 1;
+    const w00 = (1 - fx) * (1 - fy), w01 = fx * (1 - fy), w10 = (1 - fx) * fy, w11 = fx * fy;
+    const t = cur.t, Ua = U[cur.a], Ub = U[cur.b], Va = V[cur.a], Vb = V[cur.b];
+    const ua = Ua[i00] * w00 + Ua[i01] * w01 + Ua[i10] * w10 + Ua[i11] * w11;
+    const va = Va[i00] * w00 + Va[i01] * w01 + Va[i10] * w10 + Va[i11] * w11;
+    if (t === 0) { out[0] = ua; out[1] = va; }
+    else {
+      out[0] = ua + (Ub[i00] * w00 + Ub[i01] * w01 + Ub[i10] * w10 + Ub[i11] * w11 - ua) * t;
+      out[1] = va + (Vb[i00] * w00 + Vb[i01] * w01 + Vb[i10] * w10 + Vb[i11] * w11 - va) * t;
+    }
+    if (out.length > 2) {
+      const Pa = P[cur.a], Pb = P[cur.b];
+      const pa = Pa[i00] * w00 + Pa[i01] * w01 + Pa[i10] * w10 + Pa[i11] * w11;
+      out[2] = pa + (Pb[i00] * w00 + Pb[i01] * w01 + Pb[i10] * w10 + Pb[i11] * w11 - pa) * t;
+    }
+    return out;
+  }
+
+  // ── Map ───────────────────────────────────────────────────────────────────
+  const map = L.map('map', { zoomSnap: 0.25, zoomDelta: 0.25 });
+  L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      { attribution: '&copy; Esri &mdash; Esri, DeLorme, NAVTEQ', maxZoom: 16 }).addTo(map);
+
+  const bg = document.getElementById('bg'), bctx = bg.getContext('2d');
+  const pc = document.getElementById('particles'), pctx = pc.getContext('2d');
+  let W = 0, H = 0, dpr = 1, S = 0, ox = 0, oy = 0, moving = false;
+
+  // Web Mercator in container pixels, as Leaflet; done by hand as it runs for every particle on every frame
+  function setView() {
+    // The canvases are drawn at 1 CSS pixel per pixel, as leaflet-velocity does. At the screen's full resolution a
+    // HiDPI display means 4 times the pixels to fade and redraw on every frame, which made Firefox use several cores
+    const size = map.getSize(); W = size.x; H = size.y; dpr = 1;
+    [bg, pc].forEach(c => { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + 'px'; c.style.height = H + 'px'; });
+    S = 256 * Math.pow(2, map.getZoom());
+    const o = map.project(map.containerPointToLatLng([0, 0]), map.getZoom());
+    ox = o.x; oy = o.y;
+  }
+  function xOf(lon) { return (lon + 180) / 360 * S - ox; }
+  function yOf(lat) { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * S - oy; }
+  function lonOf(x) { return (x + ox) / S * 360 - 180; }
+  function latOf(y) { return 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + oy) / S))); }
+
+  // ── Background: one pixel per grid point, stretched onto the map ─────────
+  let bgMode = 'none';
+  const grid = document.createElement('canvas'), gctx = grid.getContext('2d');
+  let gimg;
+
+  function paintGrid() {
+    if (!gimg) { grid.width = nx; grid.height = ny; gimg = gctx.createImageData(nx, ny); }
+    const d = gimg.data, a = cur.a, b = cur.b, t = cur.t;
+    const Ua = U[a], Ub = U[b], Va = V[a], Vb = V[b], Pa = P[a], Pb = P[b];
+    for (let i = 0; i < NC; i++) {
+      let c;
+      if (bgMode === 'pressure') c = pressRGB[bandIdx(Pa[i] + (Pb[i] - Pa[i]) * t)];
+      else c = speedRGB[speedIdx(Math.hypot(Ua[i] + (Ub[i] - Ua[i]) * t, Va[i] + (Vb[i] - Va[i]) * t))];
+      d[4 * i] = c[0]; d[4 * i + 1] = c[1]; d[4 * i + 2] = c[2]; d[4 * i + 3] = 255;
+    }
+    gctx.putImageData(gimg, 0, 0);
+  }
+
+  function drawBackground() {
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.clearRect(0, 0, W, H);
+    if (bgMode === 'none' || moving) return;
+    paintGrid();
+    bctx.globalAlpha = bgMode === 'pressure' ? 0.5 : 0.55;
+    bctx.imageSmoothingEnabled = true;
+    // Grid points are pixel centres. Latitude is not linear in Mercator, so draw in bands of a few rows
+    const x0 = xOf(meta.lo1 - meta.dx / 2), x1 = xOf(meta.lo1 + (nx - 0.5) * meta.dx);
+    for (let r = 0; r < ny; r += 6) {
+      const h = Math.min(6, ny - r);
+      const y0 = yOf(meta.la1 - (r - 0.5) * meta.dy), y1 = yOf(meta.la1 - (r + h - 0.5) * meta.dy);
+      bctx.drawImage(grid, 0, r, nx, h, x0, y0, x1 - x0, y1 - y0);
+    }
+    bctx.globalAlpha = 1;
+  }
+
+  // ── Particles ─────────────────────────────────────────────────────────────
+  // Kept in screen pixels. They always move, also while an hour is held; only the field under them changes
+  const PX_PER_MS = 5;      // pixels per second for 1 m/s
+  const MAX_AGE = 70;       // frames, at 30 per second
+  const MAX_PARTICLES = 3000;
+  const FPS = 30;           // as leaflet-velocity, enough for particles and transitions
+  let parts = [];
+  const tmp = [0, 0];
+
+  function spawn(p) {
+    for (let tries = 0; tries < 20; tries++) {
+      p.x = Math.random() * W; p.y = Math.random() * H;
+      if (sample(lonOf(p.x), latOf(p.y), tmp)) break;
+    }
+    p.age = Math.floor(Math.random() * MAX_AGE);
+    return p;
+  }
+
+  function resetParticles() {
+    const n = Math.min(MAX_PARTICLES, Math.round(W * H / 150));
+    parts = Array.from({ length: n }, () => spawn({}));
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pctx.clearRect(0, 0, W, H);
+  }
+
+  // Line segments per speed bucket, reused every frame (x0, y0, x1, y1)
+  const BUCKETS = 8;
+  const lines = Array.from({ length: BUCKETS }, () => new Float32Array(4 * MAX_PARTICLES));
+  const linesN = new Int32Array(BUCKETS);
+
+  function stepParticles(dt) {
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Fade the trails
+    pctx.globalCompositeOperation = 'destination-in';
+    pctx.fillStyle = 'rgba(0,0,0,0.92)';
+    pctx.fillRect(0, 0, W, H);
+    pctx.globalCompositeOperation = 'source-over';
+    if (moving) return;
+
+    linesN.fill(0);
+    const k = PX_PER_MS * dt;
+    for (const p of parts) {
+      if (++p.age > MAX_AGE) { spawn(p); p.age = 0; continue; }
+      const w = sample(lonOf(p.x), latOf(p.y), tmp);
+      if (!w) { spawn(p); p.age = 0; continue; }
+      const nx2 = p.x + w[0] * k, ny2 = p.y - w[1] * k;
+      const b = Math.min(BUCKETS - 1, Math.floor(Math.hypot(w[0], w[1]) / speedMax * BUCKETS));
+      const s = lines[b], j = 4 * linesN[b]++;
+      s[j] = p.x; s[j + 1] = p.y; s[j + 2] = nx2; s[j + 3] = ny2;
+      p.x = nx2; p.y = ny2;
+    }
+    pctx.lineWidth = 1.6;
+    for (let b = 0; b < BUCKETS; b++) {
+      if (bgMode === 'none') {
+        const c = speedRGB[Math.round((b + 0.5) / BUCKETS * 255)];
+        pctx.strokeStyle = 'rgb(' + c + ')';
+      } else {
+        pctx.strokeStyle = bgMode === 'pressure' ? 'rgba(17,17,17,0.75)' : 'rgba(255,255,255,0.9)';
+      }
+      const s = lines[b], n = 4 * linesN[b];
+      if (!n) continue;
+      pctx.beginPath();
+      for (let j = 0; j < n; j += 4) { pctx.moveTo(s[j], s[j + 1]); pctx.lineTo(s[j + 2], s[j + 3]); }
+      pctx.stroke();
+    }
+  }
+
+  map.on('movestart zoomstart', () => { moving = true; drawBackground(); pctx.clearRect(0, 0, W, H); });
+  map.on('moveend zoomend resize', () => { moving = false; setView(); drawBackground(); resetParticles(); });
+
+  // ── Hover and pinned point ────────────────────────────────────────────────
+  const tip = document.getElementById('tip');
+  let hoverLL = null, pinLL = null, ptChart = null;
+  const CARD = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  function fromDir(u, v) { return (270 - Math.atan2(v, u) * 180 / Math.PI + 360) % 360; }
+  function cardinal(d) { return CARD[Math.round(d / 22.5) % 16]; }
+
+  function readout(ll) {
+    const w = sample(ll.lng, ll.lat, [0, 0, 0]);
+    if (!w) return null;
+    const s = Math.hypot(w[0], w[1]), d = fromDir(w[0], w[1]);
+    return { s: s, d: d, p: w[2] };
+  }
+
+  map.on('mousemove', e => {
+    hoverLL = e.latlng;
+    const r = readout(e.latlng);
+    if (!r) { tip.style.display = 'none'; return; }
+    tip.style.display = 'block';
+    tip.style.left = (e.containerPoint.x + 14) + 'px';
+    tip.style.top = (e.containerPoint.y + 14) + 'px';
+    updateTip();
+    // The point chart samples 24 hours, rebuild it at most 5 times a second while the mouse moves
+    if (!pinLL && performance.now() - lastBuild > 200) { lastBuild = performance.now(); buildPoint(e.latlng); }
+  });
+  let lastBuild = 0;
+  map.on('mouseout', () => { hoverLL = null; tip.style.display = 'none'; if (!pinLL) buildPoint(null); });
+  let pinMarker = null;
+  map.on('click', e => {
+    if (!readout(e.latlng)) return;
+    pinLL = e.latlng;
+    if (pinMarker) pinMarker.setLatLng(pinLL);
+    else pinMarker = L.circleMarker(pinLL, { radius: 6, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(map);
+    pinMarker.on('click', () => { map.removeLayer(pinMarker); pinMarker = null; pinLL = null; buildPoint(null); });
+    buildPoint(pinLL);
+  });
+
+  function updateTip() {
+    if (!hoverLL || tip.style.display === 'none') return;
+    const r = readout(hoverLL);
+    if (!r) return;
+    tip.innerHTML = '<b>' + r.s.toFixed(1) + ' m/s</b> from ' + cardinal(r.d) + ' (' + r.d.toFixed(0) + '°) &middot; ' +
+        r.p.toFixed(1) + ' hPa';
+  }
+
+  // A point's 24 h: wind speed (line, with direction arrows) and pressure (dashed, right axis)
+  function seriesAt(ll) {
+    const keep = cur;
+    const out = [];
+    for (let k = 0; k < N; k++) {
+      cur = { a: k, b: k, t: 0 };
+      const w = sample(ll.lng, ll.lat, [0, 0, 0]);
+      out.push({ k: k, s: Math.hypot(w[0], w[1]), d: fromDir(w[0], w[1]), p: w[2] });
+    }
+    cur = keep;
+    return out;
+  }
+
+  function buildPoint(ll) {
+    const el = document.getElementById('pt');
+    ptChart = null;
+    if (!ll || !readout(ll)) {
+      el.innerHTML = '<div class="placeholder">Hover the map to read the wind,<br>click to pin a point</div>';
+      return;
+    }
+    el.innerHTML = '<div class="pt-head">' + ll.lat.toFixed(2) + '°N ' + ll.lng.toFixed(2) + '°E' +
+        (pinLL ? ' &middot; pinned (click the dot to unpin)' : '') + '</div>' +
+        '<div class="pt-val" id="pt-val"></div><svg id="pt-chart"></svg>';
+    const svg = d3.select('#pt-chart'), Wc = svg.node().clientWidth || 258, Hc = 110, m = { l: 24, r: 34, t: 8, b: 16 };
+    const ser = seriesAt(ll);
+    const x = d3.scaleLinear().domain([0, N - 1]).range([m.l, Wc - m.r]);
+    const y = d3.scaleLinear().domain([0, Math.max(2, d3.max(ser, d => d.s))]).nice(3).range([Hc - m.b, m.t]);
+    const yp = d3.scaleLinear().domain(d3.extent(ser, d => d.p)).nice(3).range([Hc - m.b, m.t]);
+    const style = g => { g.select('.domain').remove(); g.selectAll('text').attr('fill', '#666').style('font-size', '9px'); };
+    svg.append('g').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(3).tickSize(-(Wc - m.l - m.r)))
+        .call(style).call(g => g.selectAll('line').attr('stroke', '#eee'));
+    svg.append('g').attr('transform', 'translate(' + (Wc - m.r) + ',0)').call(d3.axisRight(yp).ticks(3).tickSize(0)).call(style);
+    svg.append('g').attr('transform', 'translate(0,' + (Hc - m.b) + ')')
+        .call(d3.axisBottom(x).tickValues(d3.range(0, N, 6)).tickSize(0).tickFormat(k => hm(times[k]).slice(0, 2))).call(style);
+    svg.append('path').datum(ser).attr('fill', 'none').attr('stroke', '#999').attr('stroke-dasharray', '3,2')
+        .attr('d', d3.line().x(d => x(d.k)).y(d => yp(d.p)));
+    svg.append('path').datum(ser).attr('fill', 'none').attr('stroke', '#111').attr('stroke-width', 1.5)
+        .attr('d', d3.line().x(d => x(d.k)).y(d => y(d.s)));
+    // Arrows point where the wind blows to
+    svg.append('g').selectAll('path').data(ser.filter(d => d.k % 2 === 0)).join('path')
+        .attr('d', 'M0,-5L3,3L0,1.5L-3,3Z').attr('fill', '#3388ff')
+        .attr('transform', d => 'translate(' + x(d.k) + ',' + y(d.s) + ') rotate(' + (d.d + 180) + ')');
+    const cursor = svg.append('line').attr('y1', m.t - 4).attr('y2', Hc - m.b).attr('stroke', '#3388ff');
+    ptChart = { ll: ll, x: x, cursor: cursor };
+    updatePoint();
+  }
+
+  function updatePoint() {
+    if (!ptChart) return;
+    const r = readout(ptChart.ll);
+    document.getElementById('pt-val').innerHTML = r.s.toFixed(1) + ' <small>m/s from ' + cardinal(r.d) + ' (' +
+        r.d.toFixed(0) + '°) &middot; ' + r.p.toFixed(1) + ' hPa</small>';
+    const xp = ptChart.x(Math.min(pos(), N - 1));
+    ptChart.cursor.attr('x1', xp).attr('x2', xp);
+  }
+
+  // ── Stats and clock ───────────────────────────────────────────────────────
+  const fmtHM = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' });
+  const fmtDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', weekday: 'long', day: 'numeric', month: 'long' });
+  function hm(d) { return fmtHM.format(d); }
+
+  function frameStats(a, b, t) {
+    let sum = 0, mx = 0, low = Infinity;
+    for (let i = 0; i < NC; i++) {
+      const s = Math.hypot(U[a][i] + (U[b][i] - U[a][i]) * t, V[a][i] + (V[b][i] - V[a][i]) * t);
+      sum += s; if (s > mx) mx = s;
+      const p = P[a][i] + (P[b][i] - P[a][i]) * t; if (p < low) low = p;
+    }
+    return { mean: sum / NC, max: mx, low: low };
+  }
+
+  function updateStats() {
+    const st = frameStats(cur.a, cur.b, cur.t);
+    document.getElementById('s-mean').textContent = st.mean.toFixed(1);
+    document.getElementById('s-max').textContent = st.max.toFixed(1);
+    document.getElementById('s-low').textContent = st.low.toFixed(0);
+    const ta = times[cur.a].getTime(), tb = times[cur.b].getTime();
+    const t = new Date(cur.b < cur.a ? (cur.t < 0.5 ? ta : tb) : ta + (tb - ta) * cur.t);
+    // Hours relative to now, forecast hours marked
+    const rel = Math.round((t - times[NOW]) / 3600000);
+    const tag = rel === 0 ? '<span class="rel">now</span>' : rel > 0 ? '<span class="rel fc">forecast +' + rel + ' h</span>'
+        : '<span class="rel">' + rel + ' h</span>';
+    document.getElementById('clock').innerHTML = hm(t) + '<small>' + fmtDay.format(t) + '</small>' + tag;
+  }
+
+  // ── Timeline ──────────────────────────────────────────────────────────────
+  const tl = {};
+  function buildTimeline() {
+    const svg = d3.select('#timeline'); svg.selectAll('*').remove();
+    const Wt = svg.node().clientWidth, Ht = 92, m = { l: 34, r: 14, t: 8, b: 18 };
+    const per = d3.range(N).map(k => Object.assign({ k: k }, frameStats(k, k, 0)));
+    const x = d3.scaleLinear().domain([0, N - 1]).range([m.l, Wt - m.r]);
+    const y = d3.scaleLinear().domain([0, d3.max(per, d => d.max)]).nice(4).range([Ht - m.b, m.t]);
+    svg.append('g').attr('transform', 'translate(' + m.l + ',0)')
+        .call(d3.axisLeft(y).ticks(4).tickSize(-(Wt - m.l - m.r)).tickFormat(d => d + ' m/s'))
+        .call(g => { g.select('.domain').remove(); g.selectAll('line').attr('stroke', '#eee'); g.selectAll('text').attr('fill', '#666').style('font-size', '9px'); });
+    svg.append('g').attr('transform', 'translate(0,' + (Ht - m.b) + ')')
+        .call(d3.axisBottom(x).ticks(N).tickSize(3).tickFormat(k => k % 3 === 0 || k === N - 1 ? hm(times[k]) : ''))
+        .call(g => { g.select('.domain').attr('stroke', '#ddd'); g.selectAll('line').attr('stroke', '#ccc'); g.selectAll('text').attr('fill', '#666').style('font-size', '10px'); });
+    svg.append('path').datum(per).attr('fill', 'none').attr('stroke', '#d7191c').attr('stroke-width', 1.2).attr('stroke-dasharray', '4,3')
+        .attr('d', d3.line().x(d => x(d.k)).y(d => y(d.max)));
+    svg.append('path').datum(per).attr('fill', 'none').attr('stroke', '#3388ff').attr('stroke-width', 2)
+        .attr('d', d3.line().x(d => x(d.k)).y(d => y(d.mean)));
+    // Forecast hours shaded, a line at now
+    if (NOW < N - 1) {
+      svg.insert('rect', ':first-child').attr('x', x(NOW)).attr('y', m.t).attr('width', x(N - 1) - x(NOW))
+          .attr('height', Ht - m.b - m.t).attr('fill', '#3388ff').attr('fill-opacity', 0.07);
+      svg.append('text').attr('x', x(N - 1) - 4).attr('y', m.t + 10).attr('text-anchor', 'end')
+          .attr('fill', '#3388ff').style('font-size', '10px').style('font-weight', 700).text('FORECAST');
+    }
+    svg.append('line').attr('x1', x(NOW)).attr('x2', x(NOW)).attr('y1', m.t).attr('y2', Ht - m.b)
+        .attr('stroke', '#3388ff').attr('stroke-width', 1.5).attr('stroke-dasharray', '2,2');
+    svg.append('text').attr('x', x(NOW) + 3).attr('y', m.t + 10).attr('fill', '#3388ff').style('font-size', '10px').text('now');
+    tl.cursor = svg.append('line').attr('y1', m.t - 4).attr('y2', Ht - m.b).attr('stroke', '#111').attr('stroke-width', 1.5);
+    tl.knob = svg.append('circle').attr('r', 5).attr('fill', '#3388ff').attr('stroke', '#fff').attr('stroke-width', 2);
+    tl.x = x; tl.y = y; tl.per = per;
+    updateTimeline();
+  }
+  function updateTimeline() {
+    if (!tl.x) return;
+    const p = Math.min(pos(), N - 1), xp = tl.x(p), a = Math.floor(p), b = Math.min(a + 1, N - 1), f = p - a;
+    tl.cursor.attr('x1', xp).attr('x2', xp);
+    tl.knob.attr('cx', xp).attr('cy', tl.y(tl.per[a].mean + (tl.per[b].mean - tl.per[a].mean) * f));
+  }
+  const tlEl = document.getElementById('timeline');
+  let scrubbing = false;
+  function scrubTo(e) {
+    const r = tlEl.getBoundingClientRect(), p = Math.max(0, Math.min(N - 1, tl.x.invert(e.clientX - r.left))), a = Math.floor(p);
+    setState(a, Math.min(a + 1, N - 1), p - a);
+  }
+  tlEl.addEventListener('pointerdown', e => { pause(); tween = null; scrubbing = true; tlEl.setPointerCapture(e.pointerId); scrubTo(e); });
+  tlEl.addEventListener('pointermove', e => { if (scrubbing) scrubTo(e); });
+  tlEl.addEventListener('pointerup', () => { scrubbing = false; goTo(Math.round(pos())); });
+
+  function setState(a, b, t) {
+    if (cur.a === a && cur.b === b && cur.t === t) return;
+    cur = { a: a, b: b, t: t };
+    fieldVersion++;
+  }
+
+  // ── Playback, as in clover's history page ────────────────────────────────
+  const cfg = { hold: 1.5, trans: 2.0, end: 3, ease: 'cubic', loop: true };
+  const EASE = { cubic: d3.easeCubicInOut, sine: d3.easeSinInOut, linear: d3.easeLinear };
+  let playing = false, seg = 0, segStart = 0, tween = null;
+  function holdOf(k) { return cfg.hold + (k === NOW ? cfg.end : 0); }
+
+  function advance(now) {
+    if (tween) {   // a step or seek: hours a, b around the moving position
+      const f = cfg.trans ? Math.min(1, (now - tween.start) / (cfg.trans * 1000)) : 1;
+      const p = tween.from + (tween.to - tween.from) * EASE[cfg.ease](f), a = Math.floor(p);
+      setState(a, Math.min(a + 1, N - 1), p - a);
+      if (f >= 1) { setState(tween.to, tween.to, 0); tween = null; }
+      return;
+    }
+    if (!playing) return;
+    const el = (now - segStart) / 1000, hold = holdOf(seg);
+    if (el < hold) { setState(seg, seg, 0); return; }
+    const next = seg + 1 < N ? seg + 1 : 0;
+    if (next === 0 && !cfg.loop) { pause(); return; }
+    if (el < hold + cfg.trans) { setState(seg, next, EASE[cfg.ease]((el - hold) / cfg.trans)); return; }
+    seg = next;
+    segStart += (hold + cfg.trans) * 1000;
+    if (now - segStart > 1000) segStart = now;   // the tab was hidden
+    setState(seg, seg, 0);
+  }
+
+  function play() {
+    if (playing) return;
+    tween = null;
+    seg = Math.round(pos()) % N;
+    if (seg === N - 1 && !cfg.loop) seg = 0;
+    setState(seg, seg, 0);
+    segStart = performance.now();
+    playing = true; playButton();
+  }
+  function pause() { playing = false; playButton(); }
+  function playButton() { document.getElementById('b-play').innerHTML = playing ? '&#10074;&#10074; Pause' : '&#9654; Play'; }
+  function goTo(k) { pause(); tween = { from: pos(), to: Math.max(0, Math.min(N - 1, k)), start: performance.now() }; }
+
+  document.getElementById('b-play').onclick = () => playing ? pause() : play();
+  document.getElementById('b-prev').onclick = () => goTo(Math.ceil(pos()) - 1);
+  document.getElementById('b-next').onclick = () => goTo(Math.floor(pos()) + 1);
+  document.getElementById('b-first').onclick = () => goTo(0);
+  document.getElementById('b-last').onclick = () => goTo(N - 1);
+  document.getElementById('b-now').onclick = () => goTo(NOW);
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const k = { ' ': 'b-play', ArrowLeft: 'b-prev', ArrowRight: 'b-next', Home: 'b-first', End: 'b-last', n: 'b-now', N: 'b-now' }[e.key];
+    if (k) { e.preventDefault(); document.getElementById(k).click(); }
+  });
+
+  // ── Settings ──────────────────────────────────────────────────────────────
+  function initSettings() {
+    try { Object.assign(cfg, JSON.parse(localStorage.getItem('windy-playback') || '{}')); } catch (e) { /* defaults */ }
+    try { bgMode = localStorage.getItem('windy-playback-bg') || 'none'; } catch (e) { /* default */ }
+    ['hold', 'trans', 'end'].forEach(key => {
+      const el = document.getElementById('c-' + key);
+      el.value = cfg[key];
+      el.addEventListener('input', () => { cfg[key] = parseFloat(el.value); settingsChanged(); });
+    });
+    const ease = document.getElementById('c-ease'); ease.value = cfg.ease;
+    ease.addEventListener('change', () => { cfg.ease = ease.value; settingsChanged(); });
+    const loop = document.getElementById('c-loop'); loop.checked = cfg.loop;
+    loop.addEventListener('change', () => { cfg.loop = loop.checked; settingsChanged(); });
+    const bgSel = document.getElementById('c-bg'); bgSel.value = bgMode;
+    bgSel.addEventListener('change', () => {
+      bgMode = bgSel.value;
+      try { localStorage.setItem('windy-playback-bg', bgMode); } catch (e) { /* not remembered */ }
+      legend(); drawBackground(); resetParticles();
+    });
+    showSettings();
+  }
+  function settingsChanged() {
+    try { localStorage.setItem('windy-playback', JSON.stringify(cfg)); } catch (e) { /* not remembered */ }
+    showSettings();
+    if (playing) {
+      const now = performance.now(), el = (now - segStart) / 1000;
+      segStart = cur.a === cur.b ? now - Math.min(el, holdOf(seg)) * 1000 : now - (holdOf(seg) + cur.t * cfg.trans) * 1000;
+    }
+  }
+  function showSettings() {
+    document.getElementById('v-hold').textContent = cfg.hold.toFixed(1) + ' s';
+    document.getElementById('v-trans').textContent = cfg.trans.toFixed(1) + ' s';
+    document.getElementById('v-end').textContent = cfg.end.toFixed(1) + ' s';
+    const total = N * cfg.hold + (N - 1) * cfg.trans + cfg.end + (cfg.loop ? cfg.trans : 0);
+    document.getElementById('cycle').innerHTML = 'All ' + N + ' hours take <b>' + total.toFixed(0) + ' s</b>' +
+        (cfg.loop ? ', then it starts over' : '') + '.<br>One hour of weather per <b>' + (cfg.hold + cfg.trans).toFixed(1) + ' s</b>.';
+  }
+
+  function legend() {
+    const bar = document.getElementById('legend-bar');
+    if (bgMode === 'pressure') {
+      const n = PRESSURE_BANDS.length;
+      bar.style.background = 'linear-gradient(to right,' + PRESSURE_BANDS.map((b, i) =>
+          b.color + ' ' + (i / n * 100) + '%,' + b.color + ' ' + ((i + 1) / n * 100) + '%').join(',') + ')';
+      document.getElementById('lg-lo').textContent = '< 1001 hPa';
+      document.getElementById('lg-hi').textContent = '> 1026 hPa';
+      document.getElementById('lg-note').textContent = 'fixed scale, as on Windy';
+    } else {
+      bar.style.background = 'linear-gradient(to right,' + WIND_COLOR_SCALE.join(',') + ')';
+      document.getElementById('lg-lo').textContent = '0 m/s';
+      document.getElementById('lg-hi').textContent = speedMax + ' m/s';
+      document.getElementById('lg-note').textContent = bgMode === 'none' ? 'particle colours, same for all hours' : 'same scale for all hours';
+    }
+  }
+
+  // ── Main loop ─────────────────────────────────────────────────────────────
+  let last = 0, drawnVersion = -1, uiVersion = -1;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (last && now - last < 1000 / FPS - 2) return;   // at most FPS frames per second, whatever the screen's rate
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / FPS;
+    last = now;
+    advance(now);
+    if (drawnVersion !== fieldVersion && !moving) { drawBackground(); drawnVersion = fieldVersion; }
+    stepParticles(dt);
+    if (uiVersion !== fieldVersion) {
+      uiVersion = fieldVersion;
+      updateStats(); updateTimeline(); updatePoint(); updateTip();
+    }
+  }
+
+  // ── Start ─────────────────────────────────────────────────────────────────
+  load().then(([m, buf]) => {
+    if (m.times.length < 2) { document.getElementById('data-tag').textContent = 'Collecting history, ' + m.times.length + ' hour so far'; return; }
+    prepare(m, buf);
+    document.getElementById('data-tag').textContent = NOW + ' h back + ' + (N - 1 - NOW) +
+        ' h forecast · grid ' + nx + '×' + ny;
+    map.invalidateSize();
+    map.fitBounds([[meta.la1 - (ny - 1) * meta.dy, meta.lo1], [meta.la1, meta.lo1 + (nx - 1) * meta.dx]], { padding: [4, 4] });
+    setView();
+    initSettings();
+    legend();
+    buildTimeline();
+    setState(0, 0, 0);
+    resetParticles();
+    requestAnimationFrame(frame);
+    play();
+    window.addEventListener('resize', () => { setTimeout(() => { map.invalidateSize(); buildTimeline(); }, 120); });
+    window.windyDebug = { map: map, setState: setState, drawBackground: drawBackground, stepParticles: stepParticles, pause: pause,
+                          count: () => parts.length };
+  }).catch(e => { document.getElementById('data-tag').textContent = 'Failed to load data'; console.error(e); });
+})();
+</script>
+</body>
+</html>

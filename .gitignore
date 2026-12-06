@@ -76,3 +76,6 @@ target/
 venv/
 ENV/
 .venv/
+
+# Playback store (written by windy_steps.update_history)
+html/*.bin

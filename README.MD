@@ -16,6 +16,13 @@ The visualization is on the client side, using [Leaflet](https://leafletjs.com/)
 
 The result can be seen [here](https://www.viltstigen.se/windy/windy.html)
 
+### Past 12 hours and forecast
+`html/history.html` (linked from `windy.html`) plays the wind of the last 12 hours, holds on now, then plays the
+next 12 forecast hours, with smooth transitions between hours and adjustable timing. After each hourly run
+`windy.py` calls `windy_steps.update_history()`, which grids now and the forecast hours at 120 × 120 using one
+triangulation for all of them (about 2 minutes and 210 MB on a Pi 3). Now is appended to `html/wind_past.*`, the
+forecast replaces `html/wind_fc.*` (`history.py`: JSON header and int16 binary). The past fills up over 12 hours.
+
 ### Bilinear transformations
 As an added bonus, `bil.py` implements bilinear interpolation of a square surface and display the results.
 The implementation is following the [Wikipedia article](https://en.wikipedia.org/wiki/Bilinear_interpolation).
