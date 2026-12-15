@@ -169,6 +169,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
 
   // ── Data: per hour u, v (m/s) and msl (hPa), row 0 northernmost ─────────
   let meta, N, nx, ny, NC, U = [], V = [], P = [], times, NOW;
+  const SPEED_MAX = 10;   // m/s, windy.js maxVelocity
   let speedMax, speedRGB, pressRGB;
 
   async function loadOne(base, optional) {
@@ -214,11 +215,9 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     }
     times = m.times.map(t => new Date(t + 'Z'));
 
-    // One speed scale for all hours, the 99.5th percentile so a few gusty cells do not wash out the rest
-    const all = [];
-    for (let k = 0; k < N; k++) for (let i = 0; i < NC; i += 7) all.push(Math.hypot(U[k][i], V[k][i]));
-    all.sort((a, b) => a - b);
-    speedMax = Math.ceil(all[Math.floor(all.length * 0.995)]);
+    // The same speed scale as windy.html (leaflet-velocity's maxVelocity: 10), for all hours, so a wind has the
+    // same colour on both pages
+    speedMax = SPEED_MAX;
     const sc = d3.scaleLinear().domain(WIND_COLOR_SCALE.map((c, i) => i / (WIND_COLOR_SCALE.length - 1) * speedMax))
         .range(WIND_COLOR_SCALE).interpolate(d3.interpolateRgb).clamp(true);
     speedRGB = d3.range(256).map(i => { const c = d3.rgb(sc(i / 255 * speedMax)); return [c.r, c.g, c.b]; });
@@ -340,8 +339,9 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     pctx.clearRect(0, 0, W, H);
   }
 
-  // Line segments per speed bucket, reused every frame (x0, y0, x1, y1)
-  const BUCKETS = 8;
+  // Line segments per colour, reused every frame (x0, y0, x1, y1). As leaflet-velocity on windy.html: one of the
+  // 7 colours, the nearest step on 0..SPEED_MAX, so 9.2 m/s and more is the darkest red
+  const BUCKETS = WIND_COLOR_SCALE.length;
   const lines = Array.from({ length: BUCKETS }, () => new Float32Array(4 * MAX_PARTICLES));
   const linesN = new Int32Array(BUCKETS);
 
@@ -361,7 +361,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
       const w = sample(lonOf(p.x), latOf(p.y), tmp);
       if (!w) { spawn(p); p.age = 0; continue; }
       const nx2 = p.x + w[0] * k, ny2 = p.y - w[1] * k;
-      const b = Math.min(BUCKETS - 1, Math.floor(Math.hypot(w[0], w[1]) / speedMax * BUCKETS));
+      const b = Math.min(BUCKETS - 1, Math.round(Math.hypot(w[0], w[1]) / speedMax * (BUCKETS - 1)));
       const s = lines[b], j = 4 * linesN[b]++;
       s[j] = p.x; s[j + 1] = p.y; s[j + 2] = nx2; s[j + 3] = ny2;
       p.x = nx2; p.y = ny2;
@@ -369,8 +369,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     pctx.lineWidth = 1.6;
     for (let b = 0; b < BUCKETS; b++) {
       if (bgMode === 'none') {
-        const c = speedRGB[Math.round((b + 0.5) / BUCKETS * 255)];
-        pctx.strokeStyle = 'rgb(' + c + ')';
+        pctx.strokeStyle = WIND_COLOR_SCALE[b];
       } else {
         pctx.strokeStyle = bgMode === 'pressure' ? 'rgba(17,17,17,0.75)' : 'rgba(255,255,255,0.9)';
       }
@@ -669,10 +668,15 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
       document.getElementById('lg-hi').textContent = '> 1026 hPa';
       document.getElementById('lg-note').textContent = 'fixed scale, as on Windy';
     } else {
-      bar.style.background = 'linear-gradient(to right,' + WIND_COLOR_SCALE.join(',') + ')';
+      const n = WIND_COLOR_SCALE.length;
+      bar.style.background = bgMode === 'none'
+        // The particles' 7 colour steps
+        ? 'linear-gradient(to right,' + WIND_COLOR_SCALE.map((c, i) =>
+            c + ' ' + (i / n * 100) + '%,' + c + ' ' + ((i + 1) / n * 100) + '%').join(',') + ')'
+        : 'linear-gradient(to right,' + WIND_COLOR_SCALE.join(',') + ')';
       document.getElementById('lg-lo').textContent = '0 m/s';
-      document.getElementById('lg-hi').textContent = speedMax + ' m/s';
-      document.getElementById('lg-note').textContent = bgMode === 'none' ? 'particle colours, same for all hours' : 'same scale for all hours';
+      document.getElementById('lg-hi').textContent = speedMax + '+ m/s';
+      document.getElementById('lg-note').textContent = bgMode === 'none' ? 'particle colours, as the live map' : 'same scale for all hours';
     }
   }
 
