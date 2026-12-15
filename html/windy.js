@@ -160,7 +160,7 @@ const velocityLayer = new L.velocityLayer({
     },
 
     minVelocity: 0,
-    maxVelocity: 10,
+    maxVelocity: 15,
     velocityScale: 0.010,
     colorScale: WIND_COLOR_SCALE
 });

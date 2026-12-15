@@ -30,9 +30,8 @@ class Windy:
     # HTTP helpers
     # -------------------------
     def _get_json(self, url, params=None):
-        r = requests.get(url, params=params, timeout=10)
-        r.raise_for_status()
-        return r.json()
+        # Retries SMHI's occasional 503s and timeouts (windy_steps.get_json)
+        return windy_steps.get_json(url, params, timeout=10)
 
     def _fetch_parameter(self, template, t, param_name):
         url = uritemplate.expand(template, t=t, par=param_name)

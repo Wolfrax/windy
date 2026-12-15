@@ -30,10 +30,24 @@ BASE_URL = "https://opendata-download-metfcst.smhi.se/api/category/snow1g/versio
 LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = 54.0, 71.0, 5.0, 31.0   # as windy.py
 
 
-def get_json(url, params=None):
-    r = requests.get(url, params=params, timeout=30)
-    r.raise_for_status()
-    return r.json()
+RETRY_WAITS = (30, 90, 180)   # seconds between attempts: SMHI now and then answers 503 for a few minutes
+
+
+def get_json(url, params=None, timeout=30):
+    """GET JSON, retrying server errors (5xx), timeouts and lost connections"""
+    for attempt, wait in enumerate(RETRY_WAITS + (None,)):
+        try:
+            r = requests.get(url, params=params, timeout=timeout)
+            if r.status_code < 500 or wait is None:
+                r.raise_for_status()
+                return r.json()
+            reason = "HTTP {}".format(r.status_code)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if wait is None:
+                raise
+            reason = type(e).__name__
+        _LOGGER.warning("%s from %s, retry %d in %d s", reason, url, attempt + 1, wait)
+        time.sleep(wait)
 
 
 class Steps:

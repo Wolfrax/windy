@@ -169,7 +169,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
 
   // ── Data: per hour u, v (m/s) and msl (hPa), row 0 northernmost ─────────
   let meta, N, nx, ny, NC, U = [], V = [], P = [], times, NOW;
-  const SPEED_MAX = 10;   // m/s, windy.js maxVelocity
+  const SPEED_MAX = 15;   // m/s, windy.js maxVelocity
   let speedMax, speedRGB, pressRGB;
 
   async function loadOne(base, optional) {
@@ -215,7 +215,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     }
     times = m.times.map(t => new Date(t + 'Z'));
 
-    // The same speed scale as windy.html (leaflet-velocity's maxVelocity: 10), for all hours, so a wind has the
+    // The same speed scale as windy.html (leaflet-velocity's maxVelocity: 15), for all hours, so a wind has the
     // same colour on both pages
     speedMax = SPEED_MAX;
     const sc = d3.scaleLinear().domain(WIND_COLOR_SCALE.map((c, i) => i / (WIND_COLOR_SCALE.length - 1) * speedMax))
@@ -273,6 +273,9 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     S = 256 * Math.pow(2, map.getZoom());
     const o = map.project(map.containerPointToLatLng([0, 0]), map.getZoom());
     ox = o.x; oy = o.y;
+    const b = map.getBounds(), r = Math.PI / 180;
+    const area = (b.getNorth() - b.getSouth()) * r * (b.getEast() - b.getWest()) * r;
+    pxPerMs = VELOCITY_FPS * VELOCITY_SCALE * Math.pow(window.devicePixelRatio || 1, 1 / 3) * Math.pow(area, 0.4) * S / 360;
   }
   function xOf(lon) { return (lon + 180) / 360 * S - ox; }
   function yOf(lat) { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * S - oy; }
@@ -316,7 +319,11 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
 
   // ── Particles ─────────────────────────────────────────────────────────────
   // Kept in screen pixels. They always move, also while an hour is held; only the field under them changes
-  const PX_PER_MS = 5;      // pixels per second for 1 m/s
+  // Particle speed as leaflet-velocity on windy.html computes it (velocityScale 0.010, 30 frames per second), so
+  // the same wind moves equally fast on both pages: per m/s, 0.010 * dpr^(1/3) * (visible area in rad²)^0.4 times
+  // the map's pixels per degree, which on Web Mercator grows with 1 / cos(latitude)
+  const VELOCITY_SCALE = 0.010, VELOCITY_FPS = 30;
+  let pxPerMs = 5;          // pixels per second for 1 m/s at the equator, set by setView()
   const MAX_AGE = 70;       // frames, at 30 per second
   const MAX_PARTICLES = 3000;
   const FPS = 30;           // as leaflet-velocity, enough for particles and transitions
@@ -340,7 +347,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
   }
 
   // Line segments per colour, reused every frame (x0, y0, x1, y1). As leaflet-velocity on windy.html: one of the
-  // 7 colours, the nearest step on 0..SPEED_MAX, so 9.2 m/s and more is the darkest red
+  // 7 colours, the nearest step on 0..SPEED_MAX, so 13.75 m/s and more is the darkest red
   const BUCKETS = WIND_COLOR_SCALE.length;
   const lines = Array.from({ length: BUCKETS }, () => new Float32Array(4 * MAX_PARTICLES));
   const linesN = new Int32Array(BUCKETS);
@@ -355,11 +362,12 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     if (moving) return;
 
     linesN.fill(0);
-    const k = PX_PER_MS * dt;
+    const k0 = pxPerMs * dt;
     for (const p of parts) {
       if (++p.age > MAX_AGE) { spawn(p); p.age = 0; continue; }
-      const w = sample(lonOf(p.x), latOf(p.y), tmp);
+      const lat = latOf(p.y), w = sample(lonOf(p.x), lat, tmp);
       if (!w) { spawn(p); p.age = 0; continue; }
+      const k = k0 / Math.cos(lat * Math.PI / 180);
       const nx2 = p.x + w[0] * k, ny2 = p.y - w[1] * k;
       const b = Math.min(BUCKETS - 1, Math.round(Math.hypot(w[0], w[1]) / speedMax * (BUCKETS - 1)));
       const s = lines[b], j = 4 * linesN[b]++;
@@ -713,7 +721,7 @@ select { width: 100%; padding: 6px; font-size: 13px; border-radius: 6px; border:
     requestAnimationFrame(frame);
     play();
     window.addEventListener('resize', () => { setTimeout(() => { map.invalidateSize(); buildTimeline(); }, 120); });
-    window.windyDebug = { map: map, setState: setState, drawBackground: drawBackground, stepParticles: stepParticles, pause: pause,
+    window.windyDebug = { pxPerMs: () => pxPerMs, map: map, setState: setState, drawBackground: drawBackground, stepParticles: stepParticles, pause: pause,
                           count: () => parts.length };
   }).catch(e => { document.getElementById('data-tag').textContent = 'Failed to load data'; console.error(e); });
 })();
